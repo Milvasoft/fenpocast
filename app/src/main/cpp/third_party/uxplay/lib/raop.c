@@ -196,6 +196,22 @@ conn_init(void *opaque, unsigned char *local, int locallen, unsigned char *remot
 }
 
 /* Fenpo Cast: HTTP requests that start or steer playback (FNP-TV-03). */
+/* Fenpo Cast: true when the peer of this connection is on the loopback interface (FNP-TV-10). */
+static bool
+raop_conn_is_loopback(raop_conn_t *conn)
+{
+    static const unsigned char v6_loopback[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1};
+    static const unsigned char v4_mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+    if (conn->remotelen == 4) {
+        return conn->remote[0] == 127;
+    }
+    if (conn->remotelen == 16) {
+        return !memcmp(conn->remote, v6_loopback, 16) ||
+               (!memcmp(conn->remote, v4_mapped, 12) && conn->remote[12] == 127);
+    }
+    return false;
+}
+
 static bool
 raop_is_playback_control(const char *url)
 {
@@ -300,6 +316,11 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
     const char *client_session_id = http_request_get_header(request, "X-Apple-Session-ID");
     const char *host = http_request_get_header(request, "Host");
     hls_request =  (host && !cseq && !client_session_id);
+    /* Fenpo Cast: the local HLS server only answers the player on this device (FNP-TV-10). */
+    if (hls_request && !raop_conn_is_loopback(conn)) {
+        logger_log(raop->logger, LOGGER_WARNING, "refusing a local HLS request from another host");
+        return;
+    }
 
     if (conn->connection_type == CONNECTION_TYPE_UNKNOWN) {
         if (cseq || ble) {
