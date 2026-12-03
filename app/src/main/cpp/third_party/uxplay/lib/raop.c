@@ -429,8 +429,10 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
         free(header_str);
     }
     
-    if (client_session_id) {
-        assert(!strcmp(client_session_id, conn->client_session_id));
+    /* Fenpo Cast: an RTSP connection without a session id has nothing to compare with; the assert is not
+     * compiled in (NDEBUG), so this check is done here instead of strcmp() on NULL (FNP-TV-07). */
+    if (client_session_id && conn->client_session_id && strcmp(client_session_id, conn->client_session_id)) {
+        logger_log(raop->logger, LOGGER_WARNING, "X-Apple-Session-ID differs from the one on this connection");
     }
 
     logger_log(raop->logger, LOGGER_DEBUG, "Handling request %s with URL %s", method, url);

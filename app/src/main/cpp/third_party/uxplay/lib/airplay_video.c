@@ -1363,6 +1363,18 @@ char *adjust_master_playlist (char *fcup_response_data, int fcup_response_datale
     return new_master;
 }
 
+/* Fenpo Cast: appends len bytes at *pos unless they would pass limit (FNP-TV-06). */
+static bool
+yt_playlist_append(char **pos, const char *limit, const void *src, size_t len)
+{
+    if (len > (size_t) (limit - *pos)) {
+        return false;
+    }
+    memcpy(*pos, src, len);
+    *pos += len;
+    return true;
+}
+
 char *adjust_yt_condensed_playlist(const char *media_playlist, int n_chunks) {
     /* this copies a Media Playlist of n_chunks segments into a null-terminated string. 
     If it has the "#YT-EXT-CONDENSED-URI" header, it is also expanded into 
@@ -1389,7 +1401,10 @@ char *adjust_yt_condensed_playlist(const char *media_playlist, int n_chunks) {
 
     if (n_chunks > 0) {
         first_chunk = strstr(media_playlist, EXTINF);
-        assert(first_chunk);
+        /* Fenpo Cast: a playlist without any segment is refused, not asserted (FNP-TV-06). */
+        if (!first_chunk) {
+            return NULL;
+        }
         yt = strstr(media_playlist, "#YT-EXT-CONDENSED-URL");
         if (yt && yt < first_chunk) {
             base_uri = strstr(yt, "BASE-URI=\"");
@@ -1456,14 +1471,20 @@ char *adjust_yt_condensed_playlist(const char *media_playlist, int n_chunks) {
         exit(1);
     }
 
+    /* Fenpo Cast: every step below checks its search result and bounds its copies (FNP-TV-06). */
+    char *prefix = NULL;
+    char *new_playlist = NULL;
     ptr = params_begin;
     int last_param = nparams - 1;
     for (int i = 0; i < nparams; i++) {
         params[i] = ptr;
         if (i != last_param) {
-            end = strchr(ptr, ',');
+            end = memchr(ptr, ',', (size_t) (params_begin + params_len - ptr));
+            if (!end) {
+                goto bad_playlist;
+            }
             params_size[i] = (int) (end - ptr);
-            ptr = ++end;
+            ptr = end + 1;
         } else {
             params_size[i] = (int) (params_begin + params_len - ptr);
             break;
@@ -1472,80 +1493,103 @@ char *adjust_yt_condensed_playlist(const char *media_playlist, int n_chunks) {
 
     /* n_chunks is the number of media segments to process */
     size_t old_size = strlen(media_playlist);
-    size_t new_len = old_size;
+    /* each segment gains base uri, the parameters and two separators, and loses its prefix */
+    size_t new_cap = old_size + (size_t) n_chunks * (base_uri_len + params_len + 2) + 1;
 
-    /* only PREFIX="s/" (strlen = 2) has been seen */ 
-    new_len += n_chunks * (base_uri_len + params_len + 2 - prefix_len);
-
-    char *prefix = malloc(prefix_len + 1);  // must free
-    prefix[prefix_len] = '\0';
+    prefix = malloc(prefix_len + 1);  // must free
+    if (!prefix) {
+        printf("Memory allocation failure (prefix)\n");
+        exit(1);
+    }
     memcpy(prefix, prefix_begin, prefix_len);
+    prefix[prefix_len] = '\0';
 
-    char * new_playlist = (char *) malloc(new_len + 1);
+    new_playlist = (char *) malloc(new_cap);
     if (!new_playlist) {
         printf("Memory allocation failure (new_playlist)\n");
         exit(1);
     }
-    new_playlist[new_len] = '\0';
+    char *new_pos = new_playlist;
+    char *new_limit = new_playlist + new_cap - 1;   /* one byte stays free for the terminator */
 
     const char *old_pos = media_playlist;
-    char *new_pos = new_playlist;
     size_t len = first_chunk - old_pos;
 
     /* copy header section before chunks */
-    memcpy(new_pos, old_pos, len);
+    if (!yt_playlist_append(&new_pos, new_limit, old_pos, len)) {
+        goto bad_playlist;
+    }
     old_pos += len;
-    new_pos += len;
 
     int count = 0;
     while (count < n_chunks) {
         count++;
         /* for each chunk */
         const char *start = strstr(old_pos, prefix);
-        assert(start);
+        if (!start) {
+            goto bad_playlist;
+        }
         len = start - old_pos;
         /* copy first line of chunk entry */
-        memcpy(new_pos, old_pos, len);
+        if (!yt_playlist_append(&new_pos, new_limit, old_pos, len)) {
+            goto bad_playlist;
+        }
         old_pos += len;
-        new_pos += len;
 
         /* copy base uri + '/'  to replace prefix*/
-        memcpy(new_pos, base_uri, base_uri_len);
-        new_pos += base_uri_len;
-        *new_pos = '/';
-        new_pos++;
+        if (!yt_playlist_append(&new_pos, new_limit, base_uri, base_uri_len) ||
+            !yt_playlist_append(&new_pos, new_limit, "/", 1)) {
+            goto bad_playlist;
+        }
         old_pos += prefix_len;
 
         /* insert the PARAMS and separators on the slices line  */
         for (int i = 0; i < nparams; i++) {
             if (i != last_param) {
                 end = strchr(old_pos, '/');
-                assert(end);
+                if (!end) {
+                    goto bad_playlist;
+                }
                 end++;
             } else if (count < n_chunks) {
                 end = strstr(old_pos, EXTINF);
-                assert(end);
+                if (!end) {
+                    goto bad_playlist;
+                }
             } else {
-                end = media_playlist + strlen(media_playlist);
+                end = media_playlist + old_size;
             }
-            memcpy(new_pos, params[i], params_size[i]);
-            new_pos += params_size[i];
-            *new_pos = '/';
-            new_pos++;
+            if (end < old_pos) {
+                goto bad_playlist;
+            }
+            if (!yt_playlist_append(&new_pos, new_limit, params[i], params_size[i]) ||
+                !yt_playlist_append(&new_pos, new_limit, "/", 1)) {
+                goto bad_playlist;
+            }
 
             len = end - old_pos;
-            memcpy (new_pos, old_pos, len);
-            new_pos += len;
+            if (!yt_playlist_append(&new_pos, new_limit, old_pos, len)) {
+                goto bad_playlist;
+            }
             old_pos += len;
         }
     }
- 
+    *new_pos = '\0';
+
     free (prefix);
     if (params_size) {
         free (params_size);
     }
     if (params) {
         free (params);
-    }  
+    }
     return new_playlist;
+
+bad_playlist:
+    /* Fenpo Cast: a playlist that does not match its YT-EXT-CONDENSED-URL tag is refused (FNP-TV-06). */
+    free(new_playlist);
+    free(prefix);
+    free(params_size);
+    free(params);
+    return NULL;
 }
