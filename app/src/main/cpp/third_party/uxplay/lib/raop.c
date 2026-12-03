@@ -94,6 +94,10 @@ struct raop_s {
     char *random_pw;
     unsigned char auth_fail_count;
 
+    /* Fenpo Cast: address of the peer that last passed the PIN check (FNP-TV-03). */
+    unsigned char *authorized_remote;
+    int authorized_remotelen;
+
     /* used for setting HLS video language choices */
     const char *lang;
     const char *lang_system;
@@ -186,6 +190,31 @@ conn_init(void *opaque, unsigned char *local, int locallen, unsigned char *remot
     }
 
     return conn;
+}
+
+/* Fenpo Cast: HTTP requests that start or steer playback (FNP-TV-03). */
+static bool
+raop_is_playback_control(const char *url)
+{
+    return !strcmp(url, "/play") || !strcmp(url, "/stop") || !strcmp(url, "/action") ||
+           !strncmp(url, "/scrub?", strlen("/scrub?")) || !strncmp(url, "/rate?", strlen("/rate?")) ||
+           !strncmp(url, "/setProperty?", strlen("/setProperty?"));
+}
+
+/* Fenpo Cast: with a PIN required, playback control only answers the peer that entered it (FNP-TV-03). */
+static bool
+raop_peer_may_control(raop_conn_t *conn)
+{
+    raop_t *raop = conn->raop;
+    int len = 0;
+    if (raop->callbacks.passwd) {
+        raop->callbacks.passwd(raop->callbacks.cls, &len);
+    }
+    if (len == 0) {
+        return true;  /* no PIN: behaviour is unchanged */
+    }
+    return raop->authorized_remote && raop->authorized_remotelen == conn->remotelen &&
+           memcmp(raop->authorized_remote, conn->remote, conn->remotelen) == 0;
 }
 
 static void
@@ -477,6 +506,14 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
         handler = &http_handler_hls;
     }
 
+    /* Fenpo Cast: refuse playback control from a peer that has not entered the PIN (FNP-TV-03). */
+    if (handler != NULL && !strcmp(protocol, "HTTP/1.1") && raop_is_playback_control(url) &&
+        !raop_peer_may_control(conn)) {
+        logger_log(raop->logger, LOGGER_INFO, "Refusing %s: the PIN has not been entered from this device", url);
+        http_response_init(*response, protocol, 401, "Unauthorized");
+        handler = NULL;
+    }
+
     if (handler != NULL) {
         handler(conn, request, *response, &response_data, &response_datalen);
     } else {
@@ -711,6 +748,7 @@ raop_destroy(raop_t *raop) {
         if (raop->random_pw) {
             free(raop->random_pw);
         }
+        free(raop->authorized_remote);
 
         free(raop);
 

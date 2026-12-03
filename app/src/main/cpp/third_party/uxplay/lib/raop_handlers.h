@@ -597,6 +597,21 @@ raop_handler_options(raop_conn_t *conn,
     http_response_add_header(response, "Public", "SETUP, RECORD, FLUSH, TEARDOWN, OPTIONS, GET_PARAMETER, SET_PARAMETER");
 }
 
+/* Fenpo Cast: remembers the peer address once it has passed the PIN check (FNP-TV-03). */
+static void
+raop_remember_authorized_peer(raop_conn_t *conn)
+{
+    raop_t *raop = conn->raop;
+    unsigned char *copy = malloc(conn->remotelen);
+    if (!copy) {
+        return;
+    }
+    memcpy(copy, conn->remote, conn->remotelen);
+    free(raop->authorized_remote);
+    raop->authorized_remote = copy;
+    raop->authorized_remotelen = conn->remotelen;
+}
+
 static void
 raop_handler_setup(raop_conn_t *conn,
                    http_request_t *request, http_response_t *response,
@@ -727,6 +742,9 @@ raop_handler_setup(raop_conn_t *conn,
                         raop->nonce = NULL;
                     }
                     logger_log(raop->logger, LOGGER_INFO, "Client authentication %s", (conn->authenticated ? "success" : "failure"));
+                    if (conn->authenticated) {
+                        raop_remember_authorized_peer(conn);
+                    }
                 }
                 if (!conn->authenticated) {
                     /* create a nonce */
