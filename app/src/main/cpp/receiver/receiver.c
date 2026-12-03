@@ -502,7 +502,8 @@ static void cb_audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, ui
 }
 
 static void cb_on_video_play(void *cls, const char *location, const float start_position) {
-    LOGI("HLS video: %s from %.1f s", location, start_position);
+    /* The location is a signed streaming address: it is not written to the log (FNP-TV-11). */
+    LOGI("HLS video from %.1f s", start_position);
     pthread_mutex_lock(&g_playback_lock);
     memset(&g_playback, 0, sizeof(g_playback));
     pthread_mutex_unlock(&g_playback_lock);

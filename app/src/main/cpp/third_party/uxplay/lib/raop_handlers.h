@@ -709,7 +709,8 @@ raop_handler_setup(raop_conn_t *conn,
                 if (raop->callbacks.display_pin) {
                     raop->callbacks.display_pin(raop->callbacks.cls, raop->random_pw);
                 }
-                logger_log(raop->logger, LOGGER_INFO, "*** CLIENT MUST NOW ENTER PIN = \"%s\" AS AIRPLAY PASSWORD", raop->random_pw);
+                /* Fenpo Cast: the PIN itself is only shown on the TV, never written to the log (FNP-TV-11). */
+                logger_log(raop->logger, LOGGER_INFO, "*** CLIENT MUST NOW ENTER THE PIN SHOWN ON THE TV");
                 raop->auth_fail_count++;
             }
 	    if (len && !conn->authenticated) {

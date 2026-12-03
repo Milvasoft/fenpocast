@@ -44,10 +44,20 @@ struct http_request_s {
     int complete;
 };
 
+/* Fenpo Cast: sizes a request may reach while it is read; larger requests are refused (FNP-TV-09). */
+#define HTTP_MAX_URL_LEN 4096
+#define HTTP_MAX_HEADER_VALUE_LEN 4096
+#define HTTP_MAX_HEADER_FIELDS 128
+#define HTTP_MAX_BODY_LEN (8 * 1024 * 1024)
+
 static int
 on_url(llhttp_t *parser, const char *at, size_t length)
 {
     http_request_t *request = parser->data;
+
+    if (length > HTTP_MAX_URL_LEN - request->url_len) {
+        return HPE_USER;
+    }
 
     char *new_url = realloc(request->url, request->url_len + length + 1); 
     if (!new_url) {
@@ -105,6 +115,9 @@ on_header_field(llhttp_t *parser, const char *at, size_t length)
 
     /* Allocate space for new field-value pair */
     if (request->headers_index == request->headers_size) {
+        if (request->headers_size >= 2 * HTTP_MAX_HEADER_FIELDS) {
+            return HPE_USER;
+        }
         int new_size = request->headers_size + 2;
 
         char **new_headers = realloc(request->headers, new_size * sizeof(char*));
@@ -154,6 +167,10 @@ on_header_value(llhttp_t *parser, const char *at, size_t length)
         return HPE_USER;
     }
 
+    if (length > HTTP_MAX_HEADER_VALUE_LEN) {
+        return HPE_USER;
+    }
+
     size_t orig_len = 0;
     
     /* Allocate space in the current header string */
@@ -164,6 +181,9 @@ on_header_value(llhttp_t *parser, const char *at, size_t length)
         }
     } else {
         orig_len =  strlen(request->headers[request->headers_index]);
+        if (orig_len + length > HTTP_MAX_HEADER_VALUE_LEN) {
+            return HPE_USER;
+        }
 
         char *new_buf = realloc(request->headers[request->headers_index], orig_len + length + 1);
         if (!new_buf) {
@@ -183,6 +203,9 @@ on_body(llhttp_t *parser, const char *at, size_t length)
 {
     http_request_t *request = parser->data;
 
+    if (length > HTTP_MAX_BODY_LEN - (size_t) request->datalen) {
+      return HPE_USER;
+    }
     size_t new_size = request->datalen + length + 1;
     char *new_data = realloc(request->data, new_size);
     if (!new_data) {
