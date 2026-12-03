@@ -98,6 +98,9 @@ struct raop_s {
     unsigned char *authorized_remote;
     int authorized_remotelen;
 
+    /* Fenpo Cast: no random PIN is checked before this time (FNP-TV-04). */
+    uint64_t pin_lockout_until;
+
     /* used for setting HLS video language choices */
     const char *lang;
     const char *lang_system;

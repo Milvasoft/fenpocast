@@ -23,11 +23,14 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include <time.h>
 #include <plist/plist.h>
 #define AUDIO_SAMPLE_RATE 44100   /* all supported AirPlay audio format use this sample rate */
 #define SECOND_IN_USECS 1000000
 #define SECOND_IN_NSECS 1000000000
 #define MAX_PW_ATTEMPTS 3
+/* Fenpo Cast: seconds during which a random PIN is not checked after MAX_PW_ATTEMPTS failures (FNP-TV-04). */
+#define PIN_LOCKOUT_SECONDS 60
 
 typedef void (*raop_handler_t)(raop_conn_t *, http_request_t *,
                                http_response_t *, char **, int *);
@@ -717,11 +720,14 @@ raop_handler_setup(raop_conn_t *conn,
                     const char *ptr = strstr(authorization, "nonce=\"") +  strlen("nonce=\"");
                     strncpy(nonce_string, ptr, 32);
                     const char *method = http_request_get_method(request);
-                    conn->authenticated = pairing_digest_verify(method, authorization, password);
+                    /* Fenpo Cast: during a lockout a random PIN is not checked at all (FNP-TV-04). */
+                    bool locked = len == -1 && raop->pin_lockout_until > (uint64_t) time(NULL);
+                    conn->authenticated = !locked && pairing_digest_verify(method, authorization, password);
 		    if (!conn->authenticated) {
-                        // if random_pw is used, the auth_fail_count will be the number of times it is displayed after creation
-                        if (len != -1) {
-                            raop->auth_fail_count++;
+                        /* Fenpo Cast: wrong random PINs count too (FNP-TV-04). */
+                        raop->auth_fail_count++;
+                        if (len == -1 && !locked && raop->auth_fail_count >= MAX_PW_ATTEMPTS) {
+                            raop->pin_lockout_until = (uint64_t) time(NULL) + PIN_LOCKOUT_SECONDS;
                         }
                         logger_log(raop->logger, LOGGER_INFO, "*** authentication failure: count = %u", raop->auth_fail_count);
                     }
@@ -740,6 +746,10 @@ raop_handler_setup(raop_conn_t *conn,
                     if (raop->nonce) {
                         free(raop->nonce);
                         raop->nonce = NULL;
+                    }
+                    if (conn->authenticated) {
+                        raop->pin_lockout_until = 0;
+                        raop->auth_fail_count = 0;
                     }
                     logger_log(raop->logger, LOGGER_INFO, "Client authentication %s", (conn->authenticated ? "success" : "failure"));
                     if (conn->authenticated) {
