@@ -22,6 +22,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `fairplay_playfair.c` `fairplay_setup()`: istek baytı 14 (mod) 0–3 dışındaysa `-1` döner; `raop_handlers.h` buna 400 ile yanıt verir (FNP-TV-02).
   - `raop.c`, `raop_handlers.h`: PIN açıkken (`passwd` len = -1) `/play`, `/action`, `/stop`, `/scrub`, `/rate`, `/setProperty` yalnız PIN'i girilen IP'den kabul edilir, diğerlerine 401 (FNP-TV-03). PIN kapalıyken davranış değişmez.
   - `raop_handlers.h`: rastgele PIN'de yanlış denemeler de sayılır; 3 yanlıştan sonra 60 sn boyunca PIN denetlenmez (FNP-TV-04).
+  - `raop_rtp_mirror.c`: yansıtma yükü en çok 8 MB; SPS/PPS/VPS boyutları yük uzunluğuna karşı denetleniyor (FNP-TV-05).
   - `http_handlers.h`, `airplay_video.c/.h`: aynı video yeniden gönderildiğinde saklanan kayıt, bütün medya oynatma listeleri inmişse kullanılıyor (`airplay_video_playlists_complete()`); yarım kalmış bir denemeden sonra oynatıcı inmemiş listeleri istiyordu.
 - **libplist**: yalnız C kaynakları (`src/*.c`, `libcnary/`) ve `include/plist/plist.h` alındı; C++ sarmalayıcısı, araçlar ve testler alınmadı.
 - **ALAC**: yalnız çözücü dosyaları alındı, kodlayıcı ve `convert-utility` alınmadı.

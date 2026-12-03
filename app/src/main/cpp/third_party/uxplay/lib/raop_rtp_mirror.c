@@ -168,9 +168,32 @@ raop_rtp_mirror_init_aes(raop_rtp_mirror_t *raop_rtp_mirror, uint64_t *streamCon
 }
 
 #define RAOP_PACKET_LEN 32768
+/* Fenpo Cast: largest mirror payload accepted from the network (FNP-TV-05, FNP-TV-09). */
+#define MIRROR_MAX_PAYLOAD_SIZE (8 * 1024 * 1024)
 /**
  * Mirror
  */
+/* Fenpo Cast: reads one HEVC parameter set array (start code and 16 bit NAL length) at *offset and checks
+ * that the NAL unit lies inside the payload (FNP-TV-05). On success *offset moves past the NAL unit. */
+static bool
+mirror_read_hevc_nal(unsigned char *payload, size_t payload_size, size_t *offset,
+                     const unsigned char start_code[4], unsigned int *nal_size, unsigned char **nal)
+{
+    if (*offset > payload_size || payload_size - *offset < 5) {
+        return false;
+    }
+    if (memcmp(payload + *offset, start_code, 4)) {
+        return false;
+    }
+    *nal_size = byteutils_get_short_be(payload + *offset, 3);
+    if (payload_size - *offset - 5 < *nal_size) {
+        return false;
+    }
+    *nal = payload + *offset + 5;
+    *offset += 5 + *nal_size;
+    return true;
+}
+
 static THREAD_RETVAL
 raop_rtp_mirror_thread(void *arg)
 {
@@ -319,6 +342,13 @@ raop_rtp_mirror_thread(void *arg)
 
             /*packet[0:3] contains the payload size */
             int payload_size = byteutils_get_int(packet, 0);
+            /* Fenpo Cast: a length from the network is only believed within a sane bound (FNP-TV-05). */
+            if (payload_size < 0 || payload_size > MIRROR_MAX_PAYLOAD_SIZE) {
+                logger_log(raop_rtp_mirror->logger, LOGGER_ERR,
+                           "raop_rtp_mirror: payload size %d is out of range, closing", payload_size);
+                conn_reset = true;
+                break;
+            }
             char packet_description[13] = {0};
             char *p = packet_description;
             int n = sizeof(packet_description);
@@ -363,7 +393,11 @@ raop_rtp_mirror_thread(void *arg)
             /* "streaming report" packets have no timestamp in packet[8:15] */
 
             if (payload == NULL) {
-                payload = malloc(payload_size);
+                payload = malloc(payload_size ? payload_size : 1);
+                if (!payload) {
+                    logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "raop_rtp_mirror: out of memory for payload");
+                    break;
+                }
                 readstart = 0;
             }
 
@@ -647,54 +681,37 @@ raop_rtp_mirror_thread(void *arg)
                     unsigned char sps_start_code[] = { 0xa1, 0x00, 0x01, 0x00 };
                     unsigned char pps_start_code[] = { 0xa2, 0x00, 0x01, 0x00 };
 
-                    unsigned char * ptr = payload + 0x75;
- 
-                    if (memcmp(ptr, vps_start_code, 4)) {
-                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming HEVC VPS/SPS/PPS payload (VPS)");
+                    /* Fenpo Cast: the VPS, SPS and PPS arrays are read from the packet; each one is checked
+                     * against payload_size before it is used (FNP-TV-05). */
+                    size_t hevc_offset = 0x75;
+                    unsigned int vps_size = 0, sps_size = 0, pps_size = 0;
+                    unsigned char *vps = NULL, *sps = NULL, *pps = NULL;
+                    if (payload_size < 0x75 + 5 ||
+                        !mirror_read_hevc_nal(payload, payload_size, &hevc_offset, vps_start_code, &vps_size, &vps) ||
+                        !mirror_read_hevc_nal(payload, payload_size, &hevc_offset, sps_start_code, &sps_size, &sps) ||
+                        !mirror_read_hevc_nal(payload, payload_size, &hevc_offset, pps_start_code, &pps_size, &pps)) {
+                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming HEVC VPS/SPS/PPS payload");
                         raop_rtp_mirror->callbacks.video_pause(raop_rtp_mirror->callbacks.cls);
                         break;
                     }
-                    short vps_size = byteutils_get_short_be(ptr, 3);
-                    ptr += 5;
-                    unsigned char *vps = ptr;
                     if (logger_debug) {
                         char *str = utils_data_to_string(vps, vps_size, 16);
-                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 vps size %d\n%s",vps_size, str);
+                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 vps size %u\n%s", vps_size, str);
                         free(str);
-                    }
-                    ptr += vps_size;
-                    if (memcmp(ptr, sps_start_code, 4)) {
-                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming HEVC VPS/SPS/PPS payload (SPS)");
-                        raop_rtp_mirror->callbacks.video_pause(raop_rtp_mirror->callbacks.cls);
-                        break;
-                    }
-                    short sps_size = byteutils_get_short_be(ptr, 3);
-                    ptr += 5;
-                    unsigned char *sps = ptr;
-                    if (logger_debug) {
-                        char *str = utils_data_to_string(sps, sps_size, 16);
-                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 sps size %d\n%s",vps_size, str);
+                        str = utils_data_to_string(sps, sps_size, 16);
+                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 sps size %u\n%s", sps_size, str);
                         free(str);
-                    }
-                    ptr += sps_size;
-                    if (memcmp(ptr, pps_start_code, 4)) {
-                       logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming HEVC VPS/SPS/PPS payload (PPS)");			
-                        raop_rtp_mirror->callbacks.video_pause(raop_rtp_mirror->callbacks.cls);
-                        break;
-                    }
-                    short pps_size = byteutils_get_short_be(ptr, 3);
-                    ptr += 5;
-                    unsigned char *pps = ptr;
-                    if (logger_debug) {
-                        char *str = utils_data_to_string(pps, pps_size, 16);
-                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 pps size %d\n%s",pps_size, str);
+                        str = utils_data_to_string(pps, pps_size, 16);
+                        logger_log(raop_rtp_mirror->logger, LOGGER_INFO, "h265 pps size %u\n%s", pps_size, str);
                         free(str);
                     }
 
                     sps_pps_len = vps_size + sps_size + pps_size + 12;
                     sps_pps = (unsigned char*) malloc(sps_pps_len);
-                    assert(sps_pps);
-                    ptr = sps_pps;
+                    if (!sps_pps) {
+                        break;
+                    }
+                    unsigned char *ptr = sps_pps;
                     memcpy(ptr, nal_start_code, 4);
                     ptr += 4;
                     memcpy(ptr, vps, vps_size);
@@ -722,9 +739,22 @@ raop_rtp_mirror_thread(void *arg)
                         conn_reset = true;
                         break;
                     }
-                    short sps_size = byteutils_get_short_be(payload,6);
+                    /* Fenpo Cast: both sizes come from the packet, check them before use (FNP-TV-05). */
+                    if (payload_size < 11) {
+                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming H264 SPS+PPS payload");
+                        break;
+                    }
+                    unsigned int sps_size = byteutils_get_short_be(payload, 6);
+                    if (sps_size + 11 > (unsigned int) payload_size) {
+                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming H264 SPS size %u", sps_size);
+                        break;
+                    }
                     unsigned char *sequence_parameter_set = payload + 8;
-                    short pps_size = byteutils_get_short_be(payload, sps_size + 9);
+                    unsigned int pps_size = byteutils_get_short_be(payload, sps_size + 9);
+                    if (sps_size + 11 + pps_size > (unsigned int) payload_size) {
+                        logger_log(raop_rtp_mirror->logger, LOGGER_ERR, "non-conforming H264 PPS size %u", pps_size);
+                        break;
+                    }
                     unsigned char *picture_parameter_set = payload + sps_size + 11;
                     int data_size = 6;
                     if (logger_debug) {
@@ -754,7 +784,9 @@ raop_rtp_mirror_thread(void *arg)
                     // Copy the sps and pps into a buffer to prepend to the next NAL unit.
                     sps_pps_len = sps_size + pps_size + 8;
                     sps_pps = (unsigned char*) malloc(sps_pps_len);
-                    assert(sps_pps);
+                    if (!sps_pps) {
+                        break;
+                    }
                     memcpy(sps_pps, nal_start_code, 4);
                     memcpy(sps_pps + 4, sequence_parameter_set, sps_size);
                     memcpy(sps_pps + sps_size + 4, nal_start_code, 4); 
