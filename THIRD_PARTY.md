@@ -22,6 +22,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `http_handlers.h`, `airplay_video.c/.h`: aynı video yeniden gönderildiğinde saklanan kayıt, bütün medya oynatma listeleri inmişse kullanılıyor (`airplay_video_playlists_complete()`); yarım kalmış bir denemeden sonra oynatıcı inmemiş listeleri istiyordu.
 - **libplist**: yalnız C kaynakları (`src/*.c`, `libcnary/`) ve `include/plist/plist.h` alındı; C++ sarmalayıcısı, araçlar ve testler alınmadı.
 - **ALAC**: yalnız çözücü dosyaları alındı, kodlayıcı ve `convert-utility` alınmadı.
+  - `ALACDecoder.cpp` `Decode()`: iki kısmi kare dalında (`ID_SCE`, `ID_CPE`) örnek sayısı çerçeve uzunluğuyla (352) sınırlandı (FNP-TV-01).
 
 ## Hukuki not
 
