@@ -2,6 +2,7 @@ package com.fenpo.cast.receiver
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.LinkProperties
@@ -433,7 +434,7 @@ class ReceiverController(
         }
 
         override fun onCoverArt(data: ByteArray) {
-            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size)
+            val bitmap = decodeCoverArt(data)
             updateMusic { it.copy(coverArt = bitmap) }
         }
 
@@ -516,4 +517,25 @@ class ReceiverController(
                 ?: Build.MODEL?.takeIf { it.isNotBlank() }
                 ?: context.getString(R.string.app_name)
     }
+}
+
+/** Largest side, in pixels, that cover art is decoded to. */
+private const val MAX_COVER_ART_PX = 1024
+
+/**
+ * Decodes cover art scaled down to [MAX_COVER_ART_PX]. The size is read first, so a very large image from the
+ * network cannot exhaust memory during decoding.
+ */
+private fun decodeCoverArt(data: ByteArray): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        return null
+    }
+    var sample = 1
+    while (bounds.outWidth / sample > MAX_COVER_ART_PX || bounds.outHeight / sample > MAX_COVER_ART_PX) {
+        sample *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(data, 0, data.size, options)
 }
