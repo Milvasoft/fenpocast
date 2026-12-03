@@ -314,7 +314,9 @@ static void cb_video_reset(void *cls, reset_type_t type) {
 }
 
 static void cb_report_client_request(void *cls, char *deviceid, char *model, char *name, bool *admit) {
+#ifndef FENPO_RELEASE
     LOGI("connection request from %s (%s)", name ? name : "?", model ? model : "?");
+#endif
     *admit = true;
     JNIEnv *env = get_env();
     if (env && g_bridge) {
@@ -780,7 +782,12 @@ Java_com_fenpo_cast_receiver_NativeReceiver_nativeStart(JNIEnv *env, jobject thi
         goto done;
     }
     raop_set_log_callback(g_raop, cb_log, NULL);
+    /* Release builds log warnings and errors only: client names, addresses and PINs stay out of logcat (FNP-TV-11). */
+#ifdef FENPO_RELEASE
+    raop_set_log_level(g_raop, LOGGER_WARNING);
+#else
     raop_set_log_level(g_raop, LOGGER_INFO);
+#endif
     /* nohold = 1: a second iPhone may take over the screen from the first. */
     if (raop_init2(g_raop, 1, device_id, key_file)) {
         free(g_raop);

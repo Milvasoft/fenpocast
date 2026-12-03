@@ -32,7 +32,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `raop.c`: `X-Apple-Session-ID` karşılaştırması `assert` yerine NULL'a karşı korunuyor (FNP-TV-07).
   - `raop.c`: yerel HLS istekleri yalnız loopback adresinden kabul edilir (FNP-TV-10).
   - `http_request.c`: URL en çok 4 KB, başlık değeri 4 KB, başlık sayısı 128, gövde 8 MB (FNP-TV-09).
-  - `raop_handlers.h`, `receiver.c`: PIN ve HLS adresi günlüğe yazılmıyor (FNP-TV-11).
+  - `raop_handlers.h`, `http_handlers.h`: PIN ve Content-Location adresi günlüğe yazılmıyor (FNP-TV-11).
   - `http_handlers.h`, `airplay_video.c/.h`: aynı video yeniden gönderildiğinde saklanan kayıt, bütün medya oynatma listeleri inmişse kullanılıyor (`airplay_video_playlists_complete()`); yarım kalmış bir denemeden sonra oynatıcı inmemiş listeleri istiyordu.
 - **libplist**: yalnız C kaynakları (`src/*.c`, `libcnary/`) ve `include/plist/plist.h` alındı; C++ sarmalayıcısı, araçlar ve testler alınmadı.
 - **ALAC**: yalnız çözücü dosyaları alındı, kodlayıcı ve `convert-utility` alınmadı.

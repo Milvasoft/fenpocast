@@ -52,5 +52,7 @@ add_library(fenpocast SHARED
     receiver/receiver.c
     receiver/alac_decoder.cpp)
 target_compile_options(fenpocast PRIVATE -Wall -Wextra -Wno-unused-parameter)
+# Release builds set FENPO_RELEASE (log level and what gets logged, see receiver.c).
+target_compile_definitions(fenpocast PRIVATE $<$<CONFIG:Release>:FENPO_RELEASE>)
 target_link_libraries(fenpocast airplay alac log android)
 target_link_options(fenpocast PRIVATE "-Wl,-z,max-page-size=16384")

@@ -905,7 +905,8 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
         set_next_media_uri_id(airplay_video, 0);
         fcup_request((void *) conn, playback_location, apple_session_id, get_next_FCUP_RequestID(airplay_video));
     } else {
-        logger_log(raop->logger, LOGGER_ERR, "Content-Location has unsupported form:\n%s\n", playback_location);
+        /* The address is not logged: it can be a signed streaming URL (FNP-TV-11). */
+        logger_log(raop->logger, LOGGER_ERR, "Content-Location has unsupported form");
         goto play_error;
     }
 
