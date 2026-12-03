@@ -141,7 +141,10 @@ airplay_video_destroy(airplay_video_t *airplay_video) {
 }
 
 void set_apple_session_id(airplay_video_t *airplay_video, const char * apple_session_id, size_t len) {
-    assert(apple_session_id && len == 36);
+    /* Fenpo Cast: client input is refused, not asserted (FNP-TV-06). */
+    if (!apple_session_id) {
+        return;
+    }
     char *str = (char *) calloc(len + 1, sizeof(char));
     if (!str) {
         printf("Memory allocation failed (str)\n");
@@ -156,7 +159,9 @@ void set_apple_session_id(airplay_video_t *airplay_video, const char * apple_ses
 }
 
 void set_playback_uuid(airplay_video_t *airplay_video, const char *playback_uuid, size_t len) {
-    assert(playback_uuid && len == 36);
+    if (!playback_uuid) {
+        return;
+    }
     char *str = (char *) calloc(len + 1, sizeof(char));
     if (!str) {
         printf("Memory allocation failed (str)\n");
@@ -171,7 +176,9 @@ void set_playback_uuid(airplay_video_t *airplay_video, const char *playback_uuid
 }
 
 void set_uri_prefix(airplay_video_t *airplay_video, const char *uri_prefix, size_t len) {
-    assert(uri_prefix && len );
+    if (!uri_prefix || !len) {
+        return;
+    }
     char *str = (char *) calloc(len + 1, sizeof(char));
     if (!str) {
         printf("Memory allocation failed (str)\n");
@@ -186,7 +193,9 @@ void set_uri_prefix(airplay_video_t *airplay_video, const char *uri_prefix, size
 }
 
 void set_playback_location(airplay_video_t *airplay_video, const char *location, size_t len) {
-    assert(location && len );
+    if (!location || !len) {
+        return;
+    }
     char *str = (char *) calloc(len + 1, sizeof(char));
     if (!str) {
         printf("Memory allocation failed (str)\n");
@@ -661,7 +670,8 @@ static slice_t *master_playlist_slicer(const char *master_playlist, airplay_vide
             }
         }
         available_list = unpack_list(available,',',&n_list);
-        assert(n_list == n_items);
+        /* Fenpo Cast: both counts come from the same list; the decoded count is the one used below (FNP-TV-06). */
+        n_items = n_list;
         if (autoselect) {
             selected = match_language(lang_list, n_lang, available_list, n_list, NULL);
             if (!selected && type == 'a') {
@@ -803,8 +813,18 @@ char * select_master_playlist_language(airplay_video_t *airplay_video, char *mas
     }
 
     if (changed) {
-        size_t newlen = strlen(master_playlist) + added  - removed;
+        /* Fenpo Cast: a playlist whose size would go negative, or that cannot be allocated, is returned unfiltered (FNP-TV-06). */
+        size_t grown = strlen(master_playlist) + added;
+        if (removed > grown) {
+            free(slice);
+            return master_playlist;
+        }
+        size_t newlen = grown - removed;
         new_master_playlist = (char *) calloc(newlen + 1, sizeof(char));
+        if (!new_master_playlist) {
+            free(slice);
+            return master_playlist;
+        }
         char *new = new_master_playlist;
         for (int i = 0; i < n_slice; i++) {
             if (slice[i].delete) {
@@ -864,7 +884,11 @@ char * select_master_playlist_language(airplay_video_t *airplay_video, char *mas
                 new += len;
             }
         }
-        assert(new == new_master_playlist + newlen);
+        if (new != new_master_playlist + newlen) {
+            free(new_master_playlist);
+            free(slice);
+            return master_playlist;
+        }
         free (master_playlist);
     }
     free(slice);
@@ -1193,7 +1217,10 @@ int store_media_playlist(airplay_video_t *airplay_video, char * media_playlist, 
     /* dont store duplicate media paylists */
     for (int i = 0; i < num ; i++) {
         if (strcmp(media_data_store[i].uri, media_data_store[num].uri) == 0) {
-            assert(strcmp(media_data_store[i].playlist, media_playlist) == 0);
+            if (strcmp(media_data_store[i].playlist, media_playlist) != 0) {
+                /* Fenpo Cast: the same URI with different content is refused (FNP-TV-06). */
+                return -2;
+            }
             media_data_store[num].num = i;
             free (media_playlist);
             return 1;

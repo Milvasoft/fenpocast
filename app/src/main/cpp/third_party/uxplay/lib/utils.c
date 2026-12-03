@@ -305,7 +305,10 @@ char *utils_strip_data_from_plist_xml(char *plist_xml) {
         ptr2 += nchars;
         ptr1 += nchars;
         char *end = strstr(ptr1, "</data>");
-        assert(end);
+        if (!end) {
+            free(xml);
+            return NULL;
+        }
         int count = 0;
         char *eol_data = NULL;
         do {

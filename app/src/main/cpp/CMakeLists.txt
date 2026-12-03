@@ -42,9 +42,9 @@ target_include_directories(airplay PUBLIC ${UXPLAY_LIB} ${UXPLAY_LIB}/playfair $
 target_compile_definitions(airplay PUBLIC
     STANDALONE TARGET_POSIX _LINUX _REENTRANT NOHOLD PLIST_210 PLIST_230
     __STDC_CONSTANT_MACROS __STDC_LIMIT_MACROS OPENSSL_API_COMPAT=0x10101000L)
-# NDEBUG: raop_handle_eos() and a few other paths assert on states a TV can reach (an HLS stream
-# that already ended); with the asserts off they fall through to the safe branch.
-target_compile_definitions(airplay PRIVATE NDEBUG)
+# Asserts stay compiled in, also in Release: NDEBUG is undefined here (the NDK adds it by default).
+# Network input is checked with error returns, so an assert only fires on a bug in this code.
+target_compile_options(airplay PRIVATE -UNDEBUG)
 target_compile_options(airplay PRIVATE -Wno-everything)
 target_link_libraries(airplay PUBLIC plist crypto)
 

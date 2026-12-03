@@ -27,6 +27,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `pairing.c`, `raop_handlers.h`, `http_handlers.h`: digest alanları, nonce, deviceID, Content-Location, uuid ve playlistRemove için NULL denetimleri (FNP-TV-07).
   - `raop_handlers.h`: SETUP'ta `eiv` 16 bayt, `ekey` 72 bayt değilse 400 (FNP-TV-13).
   - `netutils.c/.h` (`netutils_same_host()`), `raop_rtp.c`, `raop_ntp.c`, `raop_rtp_mirror.c`: UDP denetim, veri ve NTP yanıtları ile yansıtma TCP bağlantısı yalnız RTSP oturumunun IP'sinden kabul edilir (FNP-TV-08).
+  - Derleme `NDEBUG` olmadan (`CMakeLists.txt`: `-UNDEBUG`): ağdan gelen veriye bağlı assert'ler hata dönüşüne çevrildi (`airplay_video.c` set_* ve master playlist, `utils.c` `utils_strip_data_from_plist_xml`, `http_handlers.h` FCUP uzunluğu); kalanlar yalnız iç tutarlılık ve bellek ayırma denetimi (FNP-TV-06).
   - `airplay_video.c` `adjust_yt_condensed_playlist()`: her `strstr`/`strchr` sonucu denetleniyor, kopyalar yeni tampon sınırıyla sınırlı (FNP-TV-06).
   - `raop.c`: `X-Apple-Session-ID` karşılaştırması `assert` yerine NULL'a karşı korunuyor (FNP-TV-07).
   - `raop.c`: yerel HLS istekleri yalnız loopback adresinden kabul edilir (FNP-TV-10).
