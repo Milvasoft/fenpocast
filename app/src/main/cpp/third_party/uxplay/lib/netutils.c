@@ -241,3 +241,22 @@ netutils_parse_address(int family, const char *src, void *dst, int dstlen)
     freeaddrinfo(result);
     return length;
 }
+
+// Fenpo Cast: true when both socket addresses belong to the same IP host (FNP-TV-08).
+int
+netutils_same_host(const void *a, const void *b)
+{
+    const struct sockaddr *sa = (const struct sockaddr *) a;
+    const struct sockaddr *sb = (const struct sockaddr *) b;
+    if (sa->sa_family != sb->sa_family) {
+        return 0;
+    }
+    if (sa->sa_family == AF_INET) {
+        return ((const struct sockaddr_in *) a)->sin_addr.s_addr == ((const struct sockaddr_in *) b)->sin_addr.s_addr;
+    }
+    if (sa->sa_family == AF_INET6) {
+        return !memcmp(&((const struct sockaddr_in6 *) a)->sin6_addr, &((const struct sockaddr_in6 *) b)->sin6_addr,
+                       sizeof(struct in6_addr));
+    }
+    return 0;
+}

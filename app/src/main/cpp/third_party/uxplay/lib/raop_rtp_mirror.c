@@ -273,6 +273,13 @@ raop_rtp_mirror_thread(void *arg)
                            "raop_rtp_mirror error in accept %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
                 break;
             }
+            /* Fenpo Cast: only the peer of the RTSP session may open the mirror stream (FNP-TV-08). */
+            if (!netutils_same_host(&saddr, &raop_rtp_mirror->remote_saddr)) {
+                logger_log(raop_rtp_mirror->logger, LOGGER_WARNING, "raop_rtp_mirror refusing a stream from another host");
+                CLOSESOCKET(stream_fd);
+                stream_fd = -1;
+                continue;
+            }
 
             // We're calling recv for a certain amount of data, so we need a timeout
             struct timeval tv;

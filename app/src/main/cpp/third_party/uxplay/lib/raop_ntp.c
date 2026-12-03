@@ -637,8 +637,14 @@ raop_ntp_thread(void *arg) {
             // Read response
             uint64_t recv_time_kernel;   // kernel recv timestamp in microsecs * USEC_IN_NSECS
             uint64_t recv_time_clock;    // userspace recv timestamp in microsecs * USEC_IN_NSECS
+            struct sockaddr_storage ntp_from = {0};
+            int ntp_from_len = sizeof(ntp_from);
             response_len = kernel_timestamp_session_recv(raop_ntp->ntp_session, (char *) response, sizeof(response),
-                                                         NULL, NULL, &recv_time_kernel, &recv_time_clock);
+                                                         &ntp_from, &ntp_from_len, &recv_time_kernel, &recv_time_clock);
+            /* Fenpo Cast: time answers only count when they come from the NTP peer of this session (FNP-TV-08). */
+            if (response_len > 0 && !netutils_same_host(&ntp_from, &raop_ntp->remote_saddr)) {
+                response_len = -1;
+            }
             uint64_t localtime = raop_ntp_get_local_time();
 
             if (response_len < 32) {

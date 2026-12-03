@@ -468,17 +468,17 @@ raop_rtp_thread_udp(void *arg)
         }
 
         if (FD_ISSET(raop_rtp->csock, &rfds)) {
-            if (got_remote_control_saddr== false) {
-                saddrlen = sizeof(saddr);
-                packetlen = recvfrom(raop_rtp->csock, (char *) packet, sizeof(packet), 0,
-                                      (struct sockaddr *) &saddr, &saddrlen);
-                if (packetlen > 0) {
-                    memcpy(&raop_rtp->control_saddr, &saddr, saddrlen);
-                    raop_rtp->control_saddr_len = saddrlen;
-                    got_remote_control_saddr = true;
-                }
-            } else {
-                packetlen = recvfrom(raop_rtp->csock, (char *) packet, sizeof(packet), 0, NULL, NULL);
+            saddrlen = sizeof(saddr);
+            packetlen = recvfrom(raop_rtp->csock, (char *) packet, sizeof(packet), 0,
+                                 (struct sockaddr *) &saddr, &saddrlen);
+            /* Fenpo Cast: only the peer of the RTSP session may send on the control port (FNP-TV-08). */
+            if ((int) packetlen > 0 && !netutils_same_host(&saddr, &raop_rtp->remote_saddr)) {
+                continue;
+            }
+            if ((int) packetlen > 0 && got_remote_control_saddr == false) {
+                memcpy(&raop_rtp->control_saddr, &saddr, saddrlen);
+                raop_rtp->control_saddr_len = saddrlen;
+                got_remote_control_saddr = true;
             }
             if (packetlen == -1) {
                 int sock_err = SOCKET_GET_ERROR();
@@ -594,9 +594,13 @@ raop_rtp_thread_udp(void *arg)
             //int type_d = packet[1] & ~0x80;
             //logger_log(raop_rtp->logger, LOGGER_DEBUG, "raop_rtp_thread_udp type_d 0x%02x, packetlen = %d", type_d, packetlen);
 
-            saddrlen = sizeof(saddr);
+            int data_saddrlen = sizeof(saddr);
             packetlen = kernel_timestamp_session_recv(raop_rtp->rtp_session_dsock, (char *) packet, sizeof(packet),
-                                                      NULL, NULL, &recv_time_kernel, &recv_time_clock);
+                                                      &saddr, &data_saddrlen, &recv_time_kernel, &recv_time_clock);
+            /* Fenpo Cast: audio packets only come from the peer of the RTSP session (FNP-TV-08). */
+            if ((int) packetlen > 0 && !netutils_same_host(&saddr, &raop_rtp->remote_saddr)) {
+                continue;
+            }
 
             if (packetlen < 12)  {
                 if (logger_debug) {

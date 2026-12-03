@@ -25,6 +25,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `raop_rtp_mirror.c`: yansıtma yükü en çok 8 MB; SPS/PPS/VPS boyutları yük uzunluğuna karşı denetleniyor (FNP-TV-05).
   - `pairing.c`, `raop_handlers.h`, `http_handlers.h`: digest alanları, nonce, deviceID, Content-Location, uuid ve playlistRemove için NULL denetimleri (FNP-TV-07).
   - `raop_handlers.h`: SETUP'ta `eiv` 16 bayt, `ekey` 72 bayt değilse 400 (FNP-TV-13).
+  - `netutils.c/.h` (`netutils_same_host()`), `raop_rtp.c`, `raop_ntp.c`, `raop_rtp_mirror.c`: UDP denetim, veri ve NTP yanıtları ile yansıtma TCP bağlantısı yalnız RTSP oturumunun IP'sinden kabul edilir (FNP-TV-08).
   - `http_handlers.h`, `airplay_video.c/.h`: aynı video yeniden gönderildiğinde saklanan kayıt, bütün medya oynatma listeleri inmişse kullanılıyor (`airplay_video_playlists_complete()`); yarım kalmış bir denemeden sonra oynatıcı inmemiş listeleri istiyordu.
 - **libplist**: yalnız C kaynakları (`src/*.c`, `libcnary/`) ve `include/plist/plist.h` alındı; C++ sarmalayıcısı, araçlar ve testler alınmadı.
 - **ALAC**: yalnız çözücü dosyaları alındı, kodlayıcı ve `convert-utility` alınmadı.
