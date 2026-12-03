@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.Inet4Address
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /**
  * Owns the receiver for the whole process: starts it with the current settings, restarts it when
@@ -78,6 +80,10 @@ class ReceiverController(
     private var videoSurface: Surface? = null
     private var runJob: Job? = null
     private var noticeJob: Job? = null
+
+    /** Answer the user gives to the iPhone that is waiting for it; completed from the UI thread. */
+    @Volatile
+    private var pendingAnswer: CompletableFuture<Boolean>? = null
     private var pinJob: Job? = null
     private var networkCallbackRegistered = false
 
@@ -129,6 +135,11 @@ class ReceiverController(
         runJob?.cancel()
         runJob = null
         start()
+    }
+
+    /** The user answered the request shown on the TV. */
+    fun answerClientRequest(allow: Boolean) {
+        pendingAnswer?.complete(allow)
     }
 
     /** Drops the connected iPhone. */
@@ -330,8 +341,20 @@ class ReceiverController(
             deviceId: String,
             model: String,
             name: String,
-        ) {
-            clientName = name
+        ): Boolean {
+            if (name.isNotEmpty()) clientName = name
+            val answer = CompletableFuture<Boolean>()
+            pendingAnswer?.complete(false)
+            pendingAnswer = answer
+            _state.update { it.copy(clientRequest = name) }
+            return try {
+                answer.get(CLIENT_ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            } catch (e: Exception) {
+                false
+            } finally {
+                if (pendingAnswer === answer) pendingAnswer = null
+                _state.update { it.copy(clientRequest = null) }
+            }
         }
 
         override fun onConnectionsChanged(count: Int) {
@@ -503,6 +526,8 @@ class ReceiverController(
         private const val TAG = "ReceiverController"
         private const val KEY_FILE = "receiver_key.pem"
         private const val NOTICE_MS = 4_000L
+        /** A request nobody answers is refused after this long. */
+        private const val CLIENT_ANSWER_TIMEOUT_SECONDS = 30L
         private const val PIN_MS = 60_000L
         private const val AUDIO_CLOCK_HZ = 44_100L
         private const val ADVERTISE_FAILED = -100

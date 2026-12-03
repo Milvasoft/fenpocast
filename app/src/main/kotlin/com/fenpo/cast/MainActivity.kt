@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
                 disconnect = viewModel::disconnect,
                 setVideoSurface = controller::setVideoSurface,
                 setStreamView = controller::setStreamView,
+                answerClientRequest = controller::answerClientRequest,
             )
 
         setContent {

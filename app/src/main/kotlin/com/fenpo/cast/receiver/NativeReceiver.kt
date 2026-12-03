@@ -45,12 +45,15 @@ interface ReceiverListener {
     /** Withdraws a service registered with [registerService]. */
     fun unregisterService(type: String)
 
-    /** An iPhone asked to connect. */
+    /**
+     * An iPhone asked to connect. Blocks the network thread until the user answers on the TV; returns true when
+     * the user allows it. Empty strings mean the request carried no details (HTTP requests).
+     */
     fun onClientRequest(
         deviceId: String,
         model: String,
         name: String,
-    )
+    ): Boolean
 
     /** The number of open connections changed; zero means every client left. */
     fun onConnectionsChanged(count: Int)
@@ -228,7 +231,7 @@ class NativeReceiver(
         deviceId: String,
         model: String,
         name: String,
-    ) = listener.onClientRequest(deviceId, model, name)
+    ): Boolean = listener.onClientRequest(deviceId, model, name)
 
     @Suppress("unused")
     private fun onConnectionsChanged(count: Int) = listener.onConnectionsChanged(count)

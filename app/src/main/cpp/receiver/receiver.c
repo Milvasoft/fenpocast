@@ -317,14 +317,16 @@ static void cb_report_client_request(void *cls, char *deviceid, char *model, cha
 #ifndef FENPO_RELEASE
     LOGI("connection request from %s (%s)", name ? name : "?", model ? model : "?");
 #endif
-    *admit = true;
+    /* The user answers on the TV; the Kotlin side blocks until then. No answer means no. */
+    *admit = false;
     JNIEnv *env = get_env();
     if (env && g_bridge) {
         jstring j_id = new_string(env, deviceid);
         jstring j_model = new_string(env, model);
         jstring j_name = new_string(env, name);
-        (*env)->CallVoidMethod(env, g_bridge, g_methods.on_client_request, j_id, j_model, j_name);
+        jboolean allowed = (*env)->CallBooleanMethod(env, g_bridge, g_methods.on_client_request, j_id, j_model, j_name);
         clear_exception(env);
+        *admit = (allowed == JNI_TRUE);
         (*env)->DeleteLocalRef(env, j_id);
         (*env)->DeleteLocalRef(env, j_model);
         (*env)->DeleteLocalRef(env, j_name);
@@ -673,7 +675,7 @@ static bool cache_methods(JNIEnv *env, jobject bridge) {
     if (!g_methods.field) return false;
     METHOD(register_service, "registerService", "(Ljava/lang/String;Ljava/lang/String;I[Ljava/lang/String;[Ljava/lang/String;)Z")
     METHOD(unregister_service, "unregisterService", "(Ljava/lang/String;)V")
-    METHOD(on_client_request, "onClientRequest", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V")
+    METHOD(on_client_request, "onClientRequest", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z")
     METHOD(on_connections_changed, "onConnectionsChanged", "(I)V")
     METHOD(on_connection_lost, "onConnectionLost", "(I)V")
     METHOD(on_video_codec, "onVideoCodec", "(Z)Z")

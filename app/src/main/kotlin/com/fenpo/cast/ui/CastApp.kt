@@ -19,6 +19,7 @@ import com.fenpo.cast.receiver.CastState
 import com.fenpo.cast.receiver.Session
 import com.fenpo.cast.settings.CastSettings
 import com.fenpo.cast.ui.home.HomeScreen
+import com.fenpo.cast.ui.session.ClientRequestDialog
 import com.fenpo.cast.ui.session.DisconnectDialog
 import com.fenpo.cast.ui.session.MirrorScreen
 import com.fenpo.cast.ui.session.MusicScreen
@@ -36,6 +37,7 @@ data class CastAppActions(
     val disconnect: () -> Unit,
     val setVideoSurface: (Surface?) -> Unit,
     val setStreamView: (SurfaceView?) -> Unit,
+    val answerClientRequest: (Boolean) -> Unit,
 )
 
 /**
@@ -91,6 +93,7 @@ fun CastApp(
         }
 
         state.pin?.let { PinOverlay(pin = it) }
+        state.clientRequest?.let { name -> ClientRequestDialog(clientName = name, onAnswer = actions.answerClientRequest) }
         NoticeBanner(notice = state.notice)
     }
 

@@ -66,6 +66,9 @@
     <string name="settings_language">Dil</string>
     <string name="language_system">Sistem dili</string>
     <string name="settings_version">Sürüm</string>
+    <string name="client_request_title">%1$s bu TV’de göstermek istiyor</string>
+    <string name="client_request_allow">İzin ver</string>
+    <string name="client_request_reject">Reddet</string>
     <string name="settings_address">Ağ adresi</string>
     <string name="settings_address_none">Bağlı değil</string>
     <string name="settings_license">Lisans</string>

@@ -20,7 +20,7 @@ Bunların dışındaki dosyalar upstream ile aynıdır; güncellerken bu liste y
   - `crypto.c` `pk_to_base64()`: BoringSSL'de `BIO_f_base64()` olmadığı için `EVP_EncodeBlock()` kullanılıyor (çıktı aynı).
   - `httpd.c`: ters (PTTH) kanaldaki her yeni mesaj için `http_request_is_reverse()` yerine `http_request_set_reverse()` çağrılıyor. Upstream'de bu satır yalnız okuma yaptığı için iPhone'un ikinci cevabı istek gibi ayrıştırılıyor, `HPE_INVALID_METHOD` ile kanal kapanıyor ve YouTube'un oynatma listesi istekleri (FCUP) yarıda kalıyordu. Upstream'e bildirilmeli.
   - `fairplay_playfair.c` `fairplay_setup()`: istek baytı 14 (mod) 0–3 dışındaysa `-1` döner; `raop_handlers.h` buna 400 ile yanıt verir (FNP-TV-02).
-  - `raop.c`, `raop_handlers.h`: PIN açıkken (`passwd` len = -1) `/play`, `/action`, `/stop`, `/scrub`, `/rate`, `/setProperty` yalnız PIN'i girilen IP'den kabul edilir, diğerlerine 401 (FNP-TV-03). PIN kapalıyken davranış değişmez.
+  - `raop.c`, `raop_handlers.h`, `receiver.c`: her cihaz ilk isteğinde TV'de onaylatılır (SETUP ve HTTP oynatma uçları); reddedilen cihaz 403 ile bağlantıdan çıkarılır ve oynatma uçlarına erişemez. PIN açıkken oynatma uçları yalnız PIN'i giren IP'den kabul edilir, diğerlerine 401 (FNP-TV-03). Onay JNI üzerinden `onClientRequest` (Z dönüşlü) ile alınır.
   - `raop_handlers.h`, `raop.c`: rastgele PIN'de yanlış denemeler de sayılır; kilit IP başına tutulur (8 girişli tablo): 3 yanlıştan sonra 60 sn boyunca o IP'nin PIN denemesi denetlenmez (FNP-TV-04).
   - `pairing.c`: dijest karşılaştırması `CRYPTO_memcmp` ile sabit zamanlı (FNP-TV-04).
   - `raop_rtp_mirror.c`: yansıtma yükü en çok 8 MB; SPS/PPS/VPS boyutları yük uzunluğuna karşı denetleniyor (FNP-TV-05).

@@ -70,6 +70,9 @@
     <string name="language_turkish" translatable="false">Türkçe</string>
     <string name="language_english" translatable="false">English</string>
     <string name="settings_version">Version</string>
+    <string name="client_request_title">%1$s wants to show on this TV</string>
+    <string name="client_request_allow">Allow</string>
+    <string name="client_request_reject">Reject</string>
     <string name="settings_address">Network address</string>
     <string name="settings_address_none">Not connected</string>
     <string name="settings_license">License</string>

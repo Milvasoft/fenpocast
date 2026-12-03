@@ -141,6 +141,11 @@ struct raop_s {
     /* Fenpo Cast: failed random PIN attempts and lockouts, per peer (FNP-TV-04). */
     fenpo_peer_t pin_peers[FENPO_MAX_PEERS];
     unsigned int pin_next;
+    /* Fenpo Cast: devices the user allowed or refused; the decision lasts until the receiver restarts (FNP-TV-03). */
+    fenpo_peer_t approved_peers[FENPO_MAX_PEERS];
+    unsigned int approved_next;
+    fenpo_peer_t denied_peers[FENPO_MAX_PEERS];
+    unsigned int denied_next;
 
     /* used for setting HLS video language choices */
     const char *lang;
@@ -171,6 +176,30 @@ struct raop_conn_s {
     bool have_active_remote;
 };
 typedef struct raop_conn_s raop_conn_t;
+
+/* Fenpo Cast: the user decides once per device, on its first request. deviceid, model and name are
+ * null for HTTP requests, which carry no client details. Returns true when the device may use the TV (FNP-TV-03). */
+static bool
+raop_peer_approve(raop_conn_t *conn, char *deviceid, char *model, char *name)
+{
+    raop_t *raop = conn->raop;
+    if (fenpo_find_peer(raop->approved_peers, conn->remote, conn->remotelen)) {
+        return true;
+    }
+    if (fenpo_find_peer(raop->denied_peers, conn->remote, conn->remotelen)) {
+        return false;
+    }
+    bool admit = true;  /* without a callback the library admits every client, as before */
+    if (raop->callbacks.report_client_request) {
+        raop->callbacks.report_client_request(raop->callbacks.cls, deviceid, model, name, &admit);
+    }
+    if (admit) {
+        fenpo_add_peer(raop->approved_peers, &raop->approved_next, conn->remote, conn->remotelen);
+    } else {
+        fenpo_add_peer(raop->denied_peers, &raop->denied_next, conn->remote, conn->remotelen);
+    }
+    return admit;
+}
 
 #include "raop_handlers.h"
 #include "http_handlers.h"
@@ -261,20 +290,26 @@ raop_is_playback_control(const char *url)
            !strncmp(url, "/setProperty?", strlen("/setProperty?"));
 }
 
-/* Fenpo Cast: with a PIN required, playback control only answers the peer that entered it (FNP-TV-03). */
-static bool
-raop_peer_may_control(raop_conn_t *conn)
+/* Fenpo Cast: 0 = playback control may run, 1 = the PIN has to be entered from this device (401),
+ * 2 = the user refused this device (403). The approval is asked here for a device that has not made
+ * a SETUP request yet (FNP-TV-03). */
+static int
+raop_control_verdict(raop_conn_t *conn)
 {
     raop_t *raop = conn->raop;
+    if (!raop_peer_approve(conn, NULL, NULL, NULL)) {
+        return 2;
+    }
     int len = 0;
     if (raop->callbacks.passwd) {
         raop->callbacks.passwd(raop->callbacks.cls, &len);
     }
     if (len == 0) {
-        return true;  /* no PIN: behaviour is unchanged */
+        return 0;  /* no PIN: behaviour is unchanged */
     }
-    return raop->authorized_remote && raop->authorized_remotelen == conn->remotelen &&
-           memcmp(raop->authorized_remote, conn->remote, conn->remotelen) == 0;
+    bool pin_peer = raop->authorized_remote && raop->authorized_remotelen == conn->remotelen &&
+                    memcmp(raop->authorized_remote, conn->remote, conn->remotelen) == 0;
+    return pin_peer ? 0 : 1;
 }
 
 static void
@@ -573,12 +608,19 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
         handler = &http_handler_hls;
     }
 
-    /* Fenpo Cast: refuse playback control from a peer that has not entered the PIN (FNP-TV-03). */
-    if (handler != NULL && !strcmp(protocol, "HTTP/1.1") && raop_is_playback_control(url) &&
-        !raop_peer_may_control(conn)) {
-        logger_log(raop->logger, LOGGER_INFO, "Refusing %s: the PIN has not been entered from this device", url);
-        http_response_init(*response, protocol, 401, "Unauthorized");
-        handler = NULL;
+    /* Fenpo Cast: playback control needs an allowed device, and the PIN when one is required (FNP-TV-03). */
+    if (handler != NULL && !strcmp(protocol, "HTTP/1.1") && raop_is_playback_control(url)) {
+        int verdict = raop_control_verdict(conn);
+        if (verdict == 2) {
+            logger_log(raop->logger, LOGGER_INFO, "Refusing %s: the user did not allow this device", url);
+            http_response_init(*response, protocol, 403, "Forbidden");
+            http_response_set_disconnect(*response, 1);
+            handler = NULL;
+        } else if (verdict == 1) {
+            logger_log(raop->logger, LOGGER_INFO, "Refusing %s: the PIN has not been entered from this device", url);
+            http_response_init(*response, protocol, 401, "Unauthorized");
+            handler = NULL;
+        }
     }
 
     if (handler != NULL) {

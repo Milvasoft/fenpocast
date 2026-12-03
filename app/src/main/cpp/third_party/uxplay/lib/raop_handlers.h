@@ -803,9 +803,8 @@ raop_handler_setup(raop_conn_t *conn,
         plist_get_string_val(req_model_node, &model);  
         plist_t req_name_node = plist_dict_get_item(req_root_node, "name");
         plist_get_string_val(req_name_node, &name);  
-        if (raop->callbacks.report_client_request) {
-            raop->callbacks.report_client_request(raop->callbacks.cls, deviceID, model, name, &admit_client);
-        }
+        /* Fenpo Cast: the user decides once per device (FNP-TV-03). */
+        admit_client = raop_peer_approve(conn, deviceID, model, name);
         if (admit_client && deviceID && name && raop->callbacks.register_client) {
             char *client_device_id = NULL;
             char *client_pk = NULL;   /* encoded as null-terminated  base64 string, must be freed*/
@@ -822,9 +821,11 @@ raop_handler_setup(raop_conn_t *conn,
         plist_mem_free(name);
         name = NULL;
         if (admit_client == false) {
-            /* client is not authorized to connect */
+            /* client is not authorized to connect: the user refused it, so the connection is closed */
             plist_free(res_root_node);
             plist_free(req_root_node);
+            http_response_init(response, "RTSP/1.0", 403, "Forbidden");
+            http_response_set_disconnect(response, 1);
             return;
         }
 

@@ -93,6 +93,8 @@ data class CastState(
     val deviceName: String = "",
     val session: Session? = null,
     val pin: String? = null,
+    /** Name of an iPhone waiting for the user's answer; empty when it sent no name. */
+    val clientRequest: String? = null,
     val notice: Notice? = null,
     val networkAddress: String? = null,
 )

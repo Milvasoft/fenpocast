@@ -75,6 +75,8 @@ class MainViewModel(
     /** Hides the connection code. */
     fun dismissPin() = controller.dismissPin()
 
+    fun answerClientRequest(allow: Boolean) = controller.answerClientRequest(allow)
+
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
     }

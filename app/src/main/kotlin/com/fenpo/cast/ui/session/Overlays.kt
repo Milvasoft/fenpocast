@@ -145,6 +145,56 @@ fun PinOverlay(
     }
 }
 
+/**
+ * Asks whether an iPhone may show on this TV. Refusing is the default: closing the dialog counts as a no.
+ */
+@Composable
+fun ClientRequestDialog(
+    clientName: String,
+    onAnswer: (Boolean) -> Unit,
+) {
+    val rejectFocus = remember { FocusRequester() }
+    Dialog(onDismissRequest = { onAnswer(false) }) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            colors =
+                SurfaceDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+        ) {
+            Column(modifier = Modifier.padding(36.dp)) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.client_request_title,
+                            clientName.ifEmpty { stringResource(R.string.client_unknown) },
+                        ),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                Spacer(modifier = Modifier.height(28.dp))
+                Row {
+                    OutlinedButton(
+                        onClick = { onAnswer(false) },
+                        colors = fenpoOutlinedButtonColors(),
+                        modifier = Modifier.focusRequester(rejectFocus),
+                    ) {
+                        Text(stringResource(R.string.client_request_reject))
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Button(onClick = { onAnswer(true) }, colors = fenpoButtonColors()) {
+                        Text(stringResource(R.string.client_request_allow))
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        runCatching { rejectFocus.requestFocus() }
+    }
+}
+
 /** Asks before the TV drops the iPhone (the Back button during a session). */
 @Composable
 fun DisconnectDialog(
