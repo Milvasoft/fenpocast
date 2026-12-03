@@ -21,6 +21,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <openssl/sha.h> // for SHA512_DIGEST_LENGTH
+#include <openssl/mem.h> // for CRYPTO_memcmp
 
 #include "pairing.h"
 #include "crypto.h"
@@ -380,7 +381,8 @@ pairing_digest_verify(const char *method, const char * authorization, const char
     free (hash2);
     char *result = get_md5(raw);
     free (raw);
-    authenticated = (strcmp(result,response) ? false : true);
+    /* Fenpo Cast: constant-time comparison, so the time taken does not reveal the matching prefix (FNP-TV-04). */
+    authenticated = (strlen(result) == strlen(response)) && CRYPTO_memcmp(result, response, strlen(result)) == 0;
 
 #ifdef test_digest
     printf("result: should be %s, was:  %s, authenticated is %s\n", response, result, (authenticated ? "true" : "false"));

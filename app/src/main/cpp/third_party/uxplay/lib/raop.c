@@ -42,6 +42,46 @@ static void plist_mem_free(void *ptr) {
 }
 #endif
 
+/* Fenpo Cast: a peer is identified by its raw IP address; the tables are small and fixed (FNP-TV-03, FNP-TV-04). */
+#define FENPO_MAX_PEERS 8
+
+typedef struct {
+    unsigned char addr[16];
+    int addrlen;
+    int failures;
+    uint64_t lockout_until;
+} fenpo_peer_t;
+
+static fenpo_peer_t *
+fenpo_find_peer(fenpo_peer_t *peers, const unsigned char *addr, int addrlen)
+{
+    if (!addr || addrlen <= 0 || addrlen > 16) {
+        return NULL;
+    }
+    for (int i = 0; i < FENPO_MAX_PEERS; i++) {
+        if (peers[i].addrlen == addrlen && !memcmp(peers[i].addr, addr, addrlen)) {
+            return &peers[i];
+        }
+    }
+    return NULL;
+}
+
+/* Returns the entry for addr, creating it (replacing the oldest) when it is not in the table. */
+static fenpo_peer_t *
+fenpo_add_peer(fenpo_peer_t *peers, unsigned int *next, const unsigned char *addr, int addrlen)
+{
+    fenpo_peer_t *peer = fenpo_find_peer(peers, addr, addrlen);
+    if (peer || !addr || addrlen <= 0 || addrlen > 16) {
+        return peer;
+    }
+    peer = &peers[*next % FENPO_MAX_PEERS];
+    *next = (*next + 1) % FENPO_MAX_PEERS;
+    memset(peer, 0, sizeof(*peer));
+    memcpy(peer->addr, addr, addrlen);
+    peer->addrlen = addrlen;
+    return peer;
+}
+
 struct raop_s {
     /* Callbacks for audio and video */
     raop_callbacks_t callbacks;
@@ -98,8 +138,9 @@ struct raop_s {
     unsigned char *authorized_remote;
     int authorized_remotelen;
 
-    /* Fenpo Cast: no random PIN is checked before this time (FNP-TV-04). */
-    uint64_t pin_lockout_until;
+    /* Fenpo Cast: failed random PIN attempts and lockouts, per peer (FNP-TV-04). */
+    fenpo_peer_t pin_peers[FENPO_MAX_PEERS];
+    unsigned int pin_next;
 
     /* used for setting HLS video language choices */
     const char *lang;

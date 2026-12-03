@@ -726,13 +726,21 @@ raop_handler_setup(raop_conn_t *conn,
                     }
                     const char *method = http_request_get_method(request);
                     /* Fenpo Cast: during a lockout a random PIN is not checked at all (FNP-TV-04). */
-                    bool locked = len == -1 && raop->pin_lockout_until > (uint64_t) time(NULL);
+                    bool locked = false;
+                    if (len == -1) {
+                        fenpo_peer_t *peer = fenpo_find_peer(raop->pin_peers, conn->remote, conn->remotelen);
+                        locked = peer && peer->lockout_until > (uint64_t) time(NULL);
+                    }
                     conn->authenticated = !locked && pairing_digest_verify(method, authorization, password);
 		    if (!conn->authenticated) {
                         /* Fenpo Cast: wrong random PINs count too (FNP-TV-04). */
                         raop->auth_fail_count++;
-                        if (len == -1 && !locked && raop->auth_fail_count >= MAX_PW_ATTEMPTS) {
-                            raop->pin_lockout_until = (uint64_t) time(NULL) + PIN_LOCKOUT_SECONDS;
+                        if (len == -1 && !locked) {
+                            fenpo_peer_t *peer = fenpo_add_peer(raop->pin_peers, &raop->pin_next, conn->remote, conn->remotelen);
+                            if (peer && ++peer->failures >= MAX_PW_ATTEMPTS) {
+                                peer->failures = 0;
+                                peer->lockout_until = (uint64_t) time(NULL) + PIN_LOCKOUT_SECONDS;
+                            }
                         }
                         logger_log(raop->logger, LOGGER_INFO, "*** authentication failure: count = %u", raop->auth_fail_count);
                     }
@@ -753,7 +761,11 @@ raop_handler_setup(raop_conn_t *conn,
                         raop->nonce = NULL;
                     }
                     if (conn->authenticated) {
-                        raop->pin_lockout_until = 0;
+                        fenpo_peer_t *peer = fenpo_find_peer(raop->pin_peers, conn->remote, conn->remotelen);
+                        if (peer) {
+                            peer->failures = 0;
+                            peer->lockout_until = 0;
+                        }
                         raop->auth_fail_count = 0;
                     }
                     logger_log(raop->logger, LOGGER_INFO, "Client authentication %s", (conn->authenticated ? "success" : "failure"));
