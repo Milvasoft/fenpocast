@@ -561,13 +561,14 @@ raop_handler_fpsetup(raop_conn_t *conn,
 
         *response_data = calloc(142, sizeof(char));
         if (*response_data) {
-            http_response_add_header(response, "Content-Type", "application/octet-stream");
+            /* Fenpo Cast: a rejected challenge is answered with 400 instead of an empty 200. */
             if (!fairplay_setup(conn->fairplay, data, (unsigned char *) *response_data)) {
+                http_response_add_header(response, "Content-Type", "application/octet-stream");
                 *response_datalen = 142;
             } else {
-                // Handle error?
                 free(*response_data);
                 *response_data = NULL;
+                http_response_init(response, "RTSP/1.0", 400, "Bad Request");
             }
         }
     } else if (datalen == 164) {

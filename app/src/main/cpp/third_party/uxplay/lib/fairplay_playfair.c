@@ -55,6 +55,10 @@ fairplay_setup(fairplay_t *fp, const unsigned char req[16], unsigned char res[14
         return -1;
     }
 
+    /* Fenpo Cast: byte 14 selects one of the four stored replies; any other value would read past the table. */
+    if (req[14] > 3) {
+        return -1;
+    }
     int mode = req[14];
     memcpy(res, reply_message[mode], 142);
     fp->keymsglen = 0;
