@@ -60,7 +60,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (uploadStore != null) "upload" else "debug")
+            // Release is never signed with the public debug key (FNP-TV-12); see the check below.
+            signingConfig = if (uploadStore != null) signingConfigs.getByName("upload") else null
         }
     }
 
@@ -129,4 +130,13 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.kotlin.test)
+}
+
+// A release artifact needs the upload key. Without it the build stops instead of signing with the debug key (FNP-TV-12).
+tasks.matching { it.name.matches(Regex("(assemble|bundle|package)\\w*Release")) }.configureEach {
+    doFirst {
+        check(uploadStore != null) {
+            "Release builds need FENPO_UPLOAD_STORE_FILE, FENPO_UPLOAD_STORE_PASSWORD and FENPO_UPLOAD_KEY_ALIAS."
+        }
+    }
 }
