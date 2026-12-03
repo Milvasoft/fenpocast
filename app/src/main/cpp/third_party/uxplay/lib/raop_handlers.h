@@ -672,7 +672,7 @@ raop_handler_setup(raop_conn_t *conn,
             authorization = http_request_get_header(request, "Authorization");
             if (!authorization) {
                 // if random_pw is set, but client has changed, unset it 
-                if (raop->random_pw && strncmp(raop->random_pw + pin_len + 1,  deviceID, 17)) {
+                if (raop->random_pw && (!deviceID || strncmp(raop->random_pw + pin_len + 1, deviceID, 17))) {
                     free(raop->random_pw);
                     raop->random_pw = NULL;
                 }
@@ -697,7 +697,9 @@ raop_handler_setup(raop_conn_t *conn,
                     char *pin = raop->random_pw;
                     snprintf(pin, pin_len + 1, "%04u", pin_4 % 10000);
                     pin[pin_len] = '\0';
-                    snprintf(pin + pin_len + 1, 18, "%s", deviceID);
+                    if (deviceID) {
+                        snprintf(pin + pin_len + 1, 18, "%s", deviceID);
+                    }
                 } else {
                     logger_log(raop->logger, LOGGER_ERR, "Failed to allocate raop->random_pw");
                 }
@@ -717,8 +719,10 @@ raop_handler_setup(raop_conn_t *conn,
                 char nonce_string[33] = { '\0' };
                 //bool stale = false;  //not implemented
                 if (len && authorization) {
-                    const char *ptr = strstr(authorization, "nonce=\"") +  strlen("nonce=\"");
-                    strncpy(nonce_string, ptr, 32);
+                    const char *ptr = strstr(authorization, "nonce=\"");
+                    if (ptr) {
+                        strncpy(nonce_string, ptr + strlen("nonce=\""), 32);
+                    }
                     const char *method = http_request_get_method(request);
                     /* Fenpo Cast: during a lockout a random PIN is not checked at all (FNP-TV-04). */
                     bool locked = len == -1 && raop->pin_lockout_until > (uint64_t) time(NULL);
@@ -733,7 +737,7 @@ raop_handler_setup(raop_conn_t *conn,
                     }
                     if (conn->authenticated) {
                         //printf("initial authenticatication OK\n");
-                        conn->authenticated = conn->authenticated && !strcmp(nonce_string, raop->nonce);
+                        conn->authenticated = conn->authenticated && raop->nonce && !strcmp(nonce_string, raop->nonce);
                         if (!conn->authenticated) {
                             logger_log(raop->logger, LOGGER_INFO, "authentication rejected (nonce mismatch) %s %s",
                                        nonce_string, raop->nonce);

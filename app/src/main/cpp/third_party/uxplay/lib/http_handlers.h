@@ -35,6 +35,9 @@ static void
 
 static int
 get_playlist_by_uuid(raop_t *raop, const char *uuid) {
+    if (!uuid) {
+        return -1;
+    }
     for (int i = 0 ;i < MAX_AIRPLAY_VIDEO; i++) {
         if (raop->airplay_video[i] && !strcmp(uuid, get_playback_uuid(raop->airplay_video[i]))) {
             return i;
@@ -480,7 +483,9 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t 
         plist_t req_params_item_uuid_node = plist_dict_get_item(req_params_item_node, "uuid");
         char* remove_uuid = NULL;
         plist_get_string_val(req_params_item_uuid_node, &remove_uuid);
-        assert(remove_uuid);
+        if (!remove_uuid) {
+            goto post_action_error;
+        }
         int id  =  get_playlist_by_uuid(raop, remove_uuid);
         if (id == raop->current_video) {
             raop->current_video = -1;
@@ -729,6 +734,9 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
     }
     char* playback_uuid = NULL;
     plist_get_string_val(req_uuid_node, &playback_uuid);
+    if (!playback_uuid) {
+       goto play_error;
+    }
 
 #if 0
     for (int i = 0; i < MAX_AIRPLAY_VIDEO; i++) {
@@ -838,6 +846,9 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
         goto play_error;
     } else {
         plist_get_string_val(req_content_location_node, &playback_location);
+        if (!playback_location) {
+            goto play_error;
+        }
     }
     /* we support HLS playlists if the playback location is terminated by "/master.m3u8", otherwise pass location to player */
     const char *uri_suffix = strstr(playback_location, "/master.m3u8");    
