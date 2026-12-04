@@ -526,6 +526,7 @@ class ReceiverController(
         private const val TAG = "ReceiverController"
         private const val KEY_FILE = "receiver_key.pem"
         private const val NOTICE_MS = 4_000L
+
         /** A request nobody answers is refused after this long. */
         private const val CLIENT_ANSWER_TIMEOUT_SECONDS = 30L
         private const val PIN_MS = 60_000L

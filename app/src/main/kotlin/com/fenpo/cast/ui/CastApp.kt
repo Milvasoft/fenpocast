@@ -93,7 +93,9 @@ fun CastApp(
         }
 
         state.pin?.let { PinOverlay(pin = it) }
-        state.clientRequest?.let { name -> ClientRequestDialog(clientName = name, onAnswer = actions.answerClientRequest) }
+        state.clientRequest?.let { name ->
+            ClientRequestDialog(clientName = name, onAnswer = actions.answerClientRequest)
+        }
         NoticeBanner(notice = state.notice)
     }
 
