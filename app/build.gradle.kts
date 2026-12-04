@@ -23,8 +23,8 @@ android {
         minSdk = 28
         targetSdk = 37
         // 1 was uploaded to Play with the background service and never released.
-        versionCode = 2
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.1"
 
         ndk {
             // 32-bit ARM matters on TV: many boxes run a 32-bit userland on a 64-bit SoC.
