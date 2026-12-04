@@ -133,10 +133,15 @@ dependencies {
 }
 
 // A release artifact needs the upload key. Without it the build stops instead of signing with the debug key (FNP-TV-12).
+// FENPO_UNSIGNED_RELEASE=true builds it unsigned on purpose: CI does that, and the bundle is signed with the upload key
+// on the maintainer's PC, so the key never leaves it.
+val unsignedRelease = secret("FENPO_UNSIGNED_RELEASE") == "true"
+
 tasks.matching { it.name.matches(Regex("(assemble|bundle|package)\\w*Release")) }.configureEach {
     doFirst {
-        check(uploadStore != null) {
-            "Release builds need FENPO_UPLOAD_STORE_FILE, FENPO_UPLOAD_STORE_PASSWORD and FENPO_UPLOAD_KEY_ALIAS."
+        check(uploadStore != null || unsignedRelease) {
+            "Release builds need FENPO_UPLOAD_STORE_FILE, FENPO_UPLOAD_STORE_PASSWORD and FENPO_UPLOAD_KEY_ALIAS, " +
+                "or FENPO_UNSIGNED_RELEASE=true for an unsigned bundle."
         }
     }
 }

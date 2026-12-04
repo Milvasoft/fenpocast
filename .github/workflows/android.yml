@@ -1,0 +1,60 @@
+name: Android TV
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also build an unsigned release bundle (.aab), signed with the upload key afterwards on the maintainer's PC"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.release && 'release' || 'build' }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # The default caching component is closed source; "basic" is the open source one.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      # The NDK and CMake versions app/build.gradle.kts asks for.
+      - name: Install NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "ndk;30.0.16248370" "cmake;4.1.2" > /dev/null
+
+      - name: Check and build
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug spotlessCheck :app:assembleDebug
+
+      - name: Build unsigned release bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          FENPO_UNSIGNED_RELEASE: "true"
+        run: ./gradlew :app:bundleRelease
+
+      - name: Upload release bundle
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        uses: actions/upload-artifact@v6
+        with:
+          name: fenpocast-release-aab-unsigned
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
