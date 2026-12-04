@@ -138,8 +138,10 @@ dependencies {
 val unsignedRelease = secret("FENPO_UNSIGNED_RELEASE") == "true"
 
 tasks.matching { it.name.matches(Regex("(assemble|bundle|package)\\w*Release")) }.configureEach {
+    // A plain local value: the configuration cache cannot keep references to the build script.
+    val signingAllowed = uploadStore != null || unsignedRelease
     doFirst {
-        check(uploadStore != null || unsignedRelease) {
+        check(signingAllowed) {
             "Release builds need FENPO_UPLOAD_STORE_FILE, FENPO_UPLOAD_STORE_PASSWORD and FENPO_UPLOAD_KEY_ALIAS, " +
                 "or FENPO_UNSIGNED_RELEASE=true for an unsigned bundle."
         }
